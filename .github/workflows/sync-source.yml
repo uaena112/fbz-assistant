@@ -5,9 +5,16 @@ on:
     paths:
       - '.github/workflows/sync-source.yml'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: '镜像 tag（留空用默认）'
+        required: false
 
 permissions:
   contents: write
+
+env:
+  DEFAULT_TAG: '1.0.2'
 
 jobs:
   sync:
@@ -15,12 +22,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Resolve tag
+        id: tag
+        run: |
+          T="${{ github.event.inputs.tag }}"
+          if [ -z "$T" ]; then T="$DEFAULT_TAG"; fi
+          echo "tag=$T" >> "$GITHUB_OUTPUT"
+
       - name: Pull image
-        run: docker pull jxpajs/fbz-assistant:1.0.1
+        run: docker pull "jxpajs/fbz-assistant:${{ steps.tag.outputs.tag }}"
 
       - name: Extract source
         run: |
-          cid=$(docker create jxpajs/fbz-assistant:1.0.1)
+          IMG="jxpajs/fbz-assistant:${{ steps.tag.outputs.tag }}"
+          cid=$(docker create "$IMG")
           rm -rf /tmp/src && mkdir -p /tmp/src
           docker cp "$cid:/app/app.py" /tmp/src/app.py
           docker cp "$cid:/app/core.py" /tmp/src/core.py
@@ -30,7 +45,7 @@ jobs:
           docker cp "$cid:/app/static" /tmp/src/static
           docker cp "$cid:/app/tests" /tmp/src/tests
           docker rm "$cid"
-          ls -R /tmp/src | head -40
+          grep -m1 'APP_VERSION' /tmp/src/app.py
 
       - name: Commit source
         run: |
@@ -43,6 +58,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "no change";
           else
-            git commit -m "chore: sync source from image 1.0.1 [skip ci]"
+            git commit -m "chore: sync source from image ${{ steps.tag.outputs.tag }} [skip ci]"
             git push
           fi
