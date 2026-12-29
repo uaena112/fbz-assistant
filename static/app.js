@@ -111,7 +111,10 @@
       S.status = data.status || {};
       S.running = data.running || {};
       S.categories = data.categories || [];
-      $('#brandSub').textContent = 'v' + (data.version || '1.0.0');
+      $('#brandSub').textContent = 'v' + (data.version || '1.0.1');
+      $('#verText').textContent = 'v' + (data.version || '1.0.1');
+      if (data.github) $('#footVer').href = data.github;
+      document.title = (data.name || 'FBZ 订阅助手') + ' v' + (data.version || '1.0.1');
       applyTheme(localStorage.getItem('fbz-theme') || '');
     }
     await route();
@@ -604,7 +607,7 @@
       } else if (act === 'del') {
         openModal(`
           <h2>删除订阅</h2>
-          <p style="color:var(--text-2);">确认删除《${esc(btn.dataset.title)}》的订阅吗？已有挂载不会自动卸载。</p>
+          <p style="color:var(--text-2);">确认删除《${esc(btn.dataset.title)}》的订阅吗？已有挂载不会自动卸载，删掉的条目也不会被缺集任务自动订阅回来。</p>
           <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:18px;">
             <button class="btn secondary" data-modal-close>取消</button>
             <button class="btn danger" id="confirmDel">删除</button>
@@ -612,7 +615,7 @@
         $('#confirmDel').addEventListener('click', async () => {
           await api(`/api/subscriptions/${id}`, { method: 'DELETE' });
           closeModal();
-          toast('已删除');
+          toast('已删除（不会再被自动订阅）');
           renderSubs();
         });
       } else if (act === 'edit') {
