@@ -28,7 +28,7 @@ from core import (
 from db import Database, now_text
 
 APP_NAME = "FBZ 订阅助手"
-APP_VERSION = "1.0.2"
+APP_VERSION = "1.0.3"
 GITHUB_URL = "https://github.com/uaena112/fbz-assistant"
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
@@ -1241,6 +1241,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": False, "error": "该订阅已存在"})
                 return
             app.log("INFO", f"新增订阅：《{body.get('title')}》")
+            app.unignore_sub(app._sub_ignore_key(body.get("tmdb_id"), body.get("media_type"), body.get("season")))
             self._json({"ok": True, "id": new_id})
             return
         m = re.match(r"^/api/subscriptions/(\d+)$", path)

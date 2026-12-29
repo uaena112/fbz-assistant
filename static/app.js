@@ -111,10 +111,9 @@
       S.status = data.status || {};
       S.running = data.running || {};
       S.categories = data.categories || [];
-      $('#brandSub').textContent = 'v' + (data.version || '1.0.2');
-      $('#verText').textContent = 'v' + (data.version || '1.0.2');
-      if (data.github) $('#footVer').href = data.github;
-      document.title = (data.name || 'FBZ 订阅助手') + ' v' + (data.version || '1.0.2');
+      $('#brandSub').textContent = 'v' + (data.version || '1.0.3');
+      if (data.github) $('#brandSub').href = data.github;
+      document.title = (data.name || 'FBZ 订阅助手') + ' v' + (data.version || '1.0.3');
       applyTheme(localStorage.getItem('fbz-theme') || '');
     }
     await route();
@@ -415,7 +414,9 @@
             </div>
             <div class="detail-overview">${esc(d.overview || '暂无简介')}</div>
             <div class="detail-actions">
-              ${subs.length ? `<span class="pill green">已订阅 ${esc(subSeason)}</span>` : subActions.join('')}
+              ${subs.length
+                ? `<button class="pill green pill-btn" id="detailUnsubBtn" title="再点一次即取消订阅">已订阅 ${esc(subSeason)} · 再点取消</button>`
+                : subActions.join('')}
             </div>
           </div>
         </div>
@@ -488,6 +489,22 @@
           if (res.ok) { toast('已订阅'); await renderDetail(mediaType, tmdbId); }
           else toast(res.error || '订阅失败');
         } catch (err) { toast('订阅失败：' + err.message); }
+      });
+    }
+    const unsubBtn = $('#detailUnsubBtn');
+    if (unsubBtn) {
+      unsubBtn.addEventListener('click', async () => {
+        if (unsubBtn.classList.contains('busy')) return;
+        unsubBtn.classList.add('busy');
+        unsubBtn.textContent = '取消中…';
+        try {
+          for (const s of subs) await api(`/api/subscriptions/${s.id}`, { method: 'DELETE' });
+          toast('已取消订阅（缺集任务不会自动补回）');
+          await renderDetail(mediaType, tmdbId);
+        } catch (err) {
+          toast('取消失败：' + (err.message || err));
+          await renderDetail(mediaType, tmdbId);
+        }
       });
     }
     const sim = $('#similarGrid');
