@@ -1,0 +1,48 @@
+name: Sync Source From Image
+
+on:
+  push:
+    paths:
+      - '.github/workflows/sync-source.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pull image
+        run: docker pull jxpajs/fbz-assistant:1.0.1
+
+      - name: Extract source
+        run: |
+          cid=$(docker create jxpajs/fbz-assistant:1.0.1)
+          rm -rf /tmp/src && mkdir -p /tmp/src
+          docker cp "$cid:/app/app.py" /tmp/src/app.py
+          docker cp "$cid:/app/core.py" /tmp/src/core.py
+          docker cp "$cid:/app/db.py" /tmp/src/db.py
+          docker cp "$cid:/app/requirements.txt" /tmp/src/requirements.txt
+          docker cp "$cid:/app/README.md" /tmp/src/README.md
+          docker cp "$cid:/app/static" /tmp/src/static
+          docker cp "$cid:/app/tests" /tmp/src/tests
+          docker rm "$cid"
+          ls -R /tmp/src | head -40
+
+      - name: Commit source
+        run: |
+          cp -f /tmp/src/app.py /tmp/src/core.py /tmp/src/db.py /tmp/src/requirements.txt /tmp/src/README.md ./
+          rm -rf static tests
+          cp -r /tmp/src/static /tmp/src/tests ./
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "no change";
+          else
+            git commit -m "chore: sync source from image 1.0.1 [skip ci]"
+            git push
+          fi
