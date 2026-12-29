@@ -1,0 +1,37 @@
+# FBZ 订阅助手 · Docker Compose（fnOS / 群晖 / Portainer / 原生 docker compose 通用）
+# 镜像已发布：jxpajs/fbz-assistant:1.0.0（支持 amd64 / arm64）
+# 所有应用配置都在 Web「设置」页里填，写进 ./data/data.db，不需要 .env 或额外环境变量文件
+name: fbz-assistant
+
+services:
+  fbz-assistant:
+    image: jxpajs/fbz-assistant:1.0.0
+    container_name: fbz-assistant
+    restart: unless-stopped
+    ports:
+      # 左边是 NAS 宿主机端口，如果 8899 被占用改成别的，比如 "18899:8899"
+      - "8899:8899"
+    environment:
+      TZ: Asia/Shanghai
+      PORT: "8899"
+      DATA_DIR: /data
+    volumes:
+      # 数据目录（SQLite 数据库与海报缓存），把左边换成你自己的宿主机路径即可
+      # fnOS 示例：/vol1/1000/docker/fbz-assistant/data:/data
+      - ./data:/data
+    # 镜像内已带 HEALTHCHECK（GET /api/health），这里再显式声明一次，方便 Portainer / fnOS 展示状态
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request,os,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('PORT','8899') + '/api/health', timeout=3).status == 200 else 1)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
