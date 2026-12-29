@@ -1,11 +1,11 @@
 # FBZ 订阅助手 · Docker Compose（fnOS / 群晖 / Portainer / 原生 docker compose 通用）
-# 镜像已发布：jxpajs/fbz-assistant:1.0.2（支持 amd64 / arm64）
+# 镜像已发布：jxpajs/fbz-assistant:1.0.3（支持 amd64 / arm64）
 # 所有应用配置都在 Web「设置」页里填，写进 ./data/data.db，不需要 .env 或额外环境变量文件
 name: fbz-assistant
 
 services:
   fbz-assistant:
-    image: jxpajs/fbz-assistant:1.0.2
+    image: jxpajs/fbz-assistant:1.0.3
     container_name: fbz-assistant
     restart: unless-stopped
     ports:

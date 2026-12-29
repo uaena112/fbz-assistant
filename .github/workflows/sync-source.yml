@@ -14,7 +14,7 @@ permissions:
   contents: write
 
 env:
-  DEFAULT_TAG: '1.0.2'
+  DEFAULT_TAG: '1.0.3'
 
 jobs:
   sync:
