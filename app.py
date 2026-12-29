@@ -28,7 +28,7 @@ from core import (
 from db import Database, now_text
 
 APP_NAME = "FBZ 订阅助手"
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 GITHUB_URL = "https://github.com/uaena112/fbz-assistant"
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"

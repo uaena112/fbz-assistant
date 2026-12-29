@@ -234,13 +234,15 @@ textarea.input { resize: vertical; min-height: 68px; }
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 
-.switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; }
+.switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; width: 100%; }
+.switch > div { min-width: 0; }
+.switch > label { display: inline-flex; align-items: center; flex-shrink: 0; line-height: 0; }
 .switch .label { font-size: 14px; font-weight: 550; }
 .switch .desc { font-size: 12px; color: var(--text-3); margin-top: 2px; }
 .switch input { display: none; }
 .switch .track {
-  width: 46px; height: 28px; border-radius: 999px; background: var(--bg-soft-2);
-  position: relative; cursor: pointer; flex-shrink: 0; transition: background 0.2s;
+  display: inline-block; width: 46px; height: 28px; border-radius: 999px; background: var(--bg-soft-2);
+  position: relative; cursor: pointer; flex-shrink: 0; transition: background 0.2s; vertical-align: middle;
 }
 .switch .track::after {
   content: ""; position: absolute; width: 24px; height: 24px; border-radius: 50%;

@@ -111,10 +111,10 @@
       S.status = data.status || {};
       S.running = data.running || {};
       S.categories = data.categories || [];
-      $('#brandSub').textContent = 'v' + (data.version || '1.0.1');
-      $('#verText').textContent = 'v' + (data.version || '1.0.1');
+      $('#brandSub').textContent = 'v' + (data.version || '1.0.2');
+      $('#verText').textContent = 'v' + (data.version || '1.0.2');
       if (data.github) $('#footVer').href = data.github;
-      document.title = (data.name || 'FBZ 订阅助手') + ' v' + (data.version || '1.0.1');
+      document.title = (data.name || 'FBZ 订阅助手') + ' v' + (data.version || '1.0.2');
       applyTheme(localStorage.getItem('fbz-theme') || '');
     }
     await route();
