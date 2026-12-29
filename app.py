@@ -28,7 +28,8 @@ from core import (
 from db import Database, now_text
 
 APP_NAME = "FBZ 订阅助手"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
+GITHUB_URL = "https://github.com/uaena112/fbz-assistant"
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 
@@ -242,6 +243,43 @@ class App:
             cfg.get("tmdb_proxy") or "",
         )
 
+    def mounts_live(self, max_age: int = 60) -> List[dict]:
+        """实时读取 FBZ 挂载列表（60 秒短缓存），用于页面打开即有数据。"""
+        hit = self.db.cache_get("mounts_live")
+        if isinstance(hit, list):
+            return hit
+        cfg = self.config()
+        if not cfg.get("fbz_url") or not cfg.get("fbz_token"):
+            return []
+        try:
+            items = FbzClient(cfg).mounts().get("items") or []
+        except Exception as err:  # noqa: BLE001
+            self.log("WARN", f"读取 FBZ 挂载列表失败：{err}")
+            return []
+        self.db.cache_set("mounts_live", items, max_age)
+        return items
+
+    # -- 手动取消订阅后的忽略名单（防止缺集任务把它又自动订阅回来）----------
+    @staticmethod
+    def _sub_ignore_key(tmdb_id: Any, media_type: Any, season: Any) -> str:
+        return f"{media_type or 'movie'}:{tmdb_id}:{season if season is not None else '-'}"
+
+    def ignored_subs(self) -> List[str]:
+        data = self.db.get_setting("ignored_subs") or []
+        return [str(x) for x in data] if isinstance(data, list) else []
+
+    def ignore_sub(self, sub: dict) -> str:
+        key = self._sub_ignore_key(sub.get("tmdb_id"), sub.get("media_type"), sub.get("season"))
+        keys = self.ignored_subs()
+        if key not in keys:
+            keys.append(key)
+            self.db.set_setting("ignored_subs", keys)
+        return key
+
+    def unignore_sub(self, key: str) -> None:
+        keys = [k for k in self.ignored_subs() if k != str(key)]
+        self.db.set_setting("ignored_subs", keys)
+
     # -- 任务调度 ---------------------------------------------------------
     def run_async(self, job: str, func) -> bool:
         with self._run_lock:
@@ -295,6 +333,30 @@ class App:
 
     def stop(self) -> None:
         self._stop.set()
+
+    def start_first_sync(self, delay: int = 20) -> None:
+        """启动后先补一次全量同步：挂载对账 + 缺集检测，避免装完页面一直空白。"""
+
+        def _run():
+            if self._stop.wait(delay):
+                return
+            cfg = self.config()
+            if not cfg.get("fbz_url") or not cfg.get("fbz_token"):
+                self.log("WARN", "首次同步跳过：未配置 FBZ 地址或 API Token")
+                return
+            try:
+                if self.run_async("check", self.task_check):
+                    self.log("INFO", "首次同步：开始挂载对账")
+                if cfg.get("tmdb_api_key") and self.run_async("missing", self.task_missing):
+                    # 挂载先跑完再检测缺集，避免 Emby 侧还没就绪
+                    while self._running.get("check"):
+                        if self._stop.wait(2):
+                            return
+                    self.log("INFO", "首次同步：开始缺集检测")
+            except Exception as err:  # noqa: BLE001
+                self.log("WARN", f"首次同步失败：{err}")
+
+        threading.Thread(target=_run, name="first-sync", daemon=True).start()
 
     # ------------------------------------------------------------------
     # 任务一：订阅轮巡搜索 → FBZ 入库（或对已失效挂载原地替换）
@@ -806,6 +868,7 @@ class App:
             # 2) FBZ 库里未订阅的剧集：有缺集就自动建订阅
             if cfg.get("missing_auto_subscribe"):
                 known = {str(s.get("tmdb_id") or "") for s in subs if (s.get("media_type") or "") == "tv"}
+                ignored = set(self.ignored_subs())
                 for tmdb_id, series_id in series_map.items():
                     if tmdb_id in known:
                         continue
@@ -817,6 +880,8 @@ class App:
                     for season in sorted(have):
                         if season <= 0:
                             continue
+                        if self._sub_ignore_key(tmdb_id, "tv", season) in ignored:
+                            continue  # 用户手动取消过这一季，不再自动订阅
                         eps = tmdb.season(tmdb_id, season).get("episodes") or []
                         aired = {int(e["episode_number"]) for e in eps
                                  if e.get("air_date") and e["air_date"] <= today and e.get("episode_number")}
@@ -1096,11 +1161,11 @@ class Handler(BaseHTTPRequestHandler):
         app = self.app
         # ---- 基础 ----
         if method == "GET" and path == "/api/health":
-            self._json({"ok": True, "name": APP_NAME, "version": APP_VERSION})
+            self._json({"ok": True, "name": APP_NAME, "version": APP_VERSION, "github": GITHUB_URL})
             return
         if method == "GET" and path == "/api/bootstrap":
             self._json({
-                "ok": True, "name": APP_NAME, "version": APP_VERSION,
+                "ok": True, "name": APP_NAME, "version": APP_VERSION, "github": GITHUB_URL,
                 "config": app.config(),
                 "running": dict(app._running),
                 "status": self._status_payload(),
@@ -1184,7 +1249,25 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": True})
             return
         if m and method == "DELETE":
+            sub = app.db.get_subscription(int(m.group(1)))
+            if sub:
+                app.ignore_sub(sub)
+                app.log("INFO", f"取消订阅：《{sub.get('title')}》"
+                                f"（已加入忽略名单，缺集任务不会自动订阅回来）")
             app.db.delete_subscription(int(m.group(1)))
+            self._json({"ok": True})
+            return
+        if method == "GET" and path == "/api/ignored":
+            items = []
+            for key in app.ignored_subs():
+                media_type, _, rest = key.partition(":")
+                tmdb_id, _, season = rest.partition(":")
+                items.append({"key": key, "tmdb_id": tmdb_id, "media_type": media_type, "season": season})
+            self._json({"ok": True, "items": items})
+            return
+        m = re.match(r"^/api/ignored/(.+)$", path)
+        if m and method == "DELETE":
+            app.unignore_sub(m.group(1))
             self._json({"ok": True})
             return
         m = re.match(r"^/api/subscriptions/(\d+)/search$", path)
@@ -1220,6 +1303,8 @@ class Handler(BaseHTTPRequestHandler):
         if method == "GET" and path == "/api/mounts":
             records = app.db.all_records()
             snap = app.db.cache_get("mounts_snapshot") or []
+            if not snap:
+                snap = app.mounts_live()
             snap_by_code = {str(x.get("shareCode") or ""): x for x in snap if isinstance(x, dict)}
             items = []
             for key, rec in records.items():
@@ -1386,6 +1471,7 @@ def main() -> None:
     app = App(data_dir)
     app.log("INFO", f"{APP_NAME} v{APP_VERSION} 启动，端口 {port}，数据目录 {data_dir}")
     app.start_scheduler()
+    app.start_first_sync(delay=20)
     Handler.app = app
     httpd = ThreadingHTTPServer(("0.0.0.0", port), Handler)
     httpd.daemon_threads = True
